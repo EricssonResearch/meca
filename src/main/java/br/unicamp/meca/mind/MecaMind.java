@@ -14,17 +14,20 @@ package br.unicamp.meca.mind;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import br.unicamp.cst.core.entities.Codelet;
 import br.unicamp.cst.core.entities.Memory;
+import br.unicamp.cst.core.entities.MemoryContainer;
 import br.unicamp.cst.core.entities.MemoryObject;
 import br.unicamp.cst.core.entities.Mind;
+import br.unicamp.cst.bindings.soar.PlansSubsystemModule;
 import br.unicamp.meca.memory.WorkingMemory;
-import br.unicamp.meca.system1.codelets.ActionFromPerceptionCodelet;
-import br.unicamp.meca.system1.codelets.ActionFromPlanningCodelet;
+import br.unicamp.meca.system1.codelets.ActivityCodelet;
+import br.unicamp.meca.system1.codelets.ActivityTrackingCodelet;
 import br.unicamp.meca.system1.codelets.AttentionCodelet;
 import br.unicamp.meca.system1.codelets.BehaviorCodelet;
 import br.unicamp.meca.system1.codelets.EmotionalCodelet;
@@ -41,6 +44,7 @@ import br.unicamp.meca.system2.codelets.EpisodicLearningCodelet;
 import br.unicamp.meca.system2.codelets.EpisodicRetrievalCodelet;
 import br.unicamp.meca.system2.codelets.ExpectationCodelet;
 import br.unicamp.meca.system2.codelets.GoalCodelet;
+import br.unicamp.meca.system2.codelets.IPlanningCodelet;
 import br.unicamp.meca.system2.codelets.SoarCodelet;
 
 /**
@@ -49,61 +53,45 @@ import br.unicamp.meca.system2.codelets.SoarCodelet;
  * 
  * @author A. L. O. Paraense
  * @author E. Froes
+ * @author R. R. Gudwin
  * @see Mind
  */
 public class MecaMind extends Mind {
 
-	public static final String ACTION_SEQUENCE_PLAN_ID = "ACTION_SEQUENCE_PLAN_ID";
-
-	public static final String ACTION_SEQUENCE_PLAN_REQUEST_ID = "ACTION_SEQUENCE_PLAN_REQUEST_ID";
+	public static final String ACTION_SEQUENCE_PLAN_ID = "ExecutivePlan";
+	public static final String ACTION_SEQUENCE_PLAN_REQUEST_ID = "PlanRequest";
 
 	/*
 	 * System 1
 	 */
 
 	private List<ISensoryCodelet> sensoryCodelets;
-
 	private List<PerceptualCodelet> perceptualCodelets;
-
 	private List<MoodCodelet> moodCodelets;
-
 	private List<MotivationalCodelet> motivationalCodelets;
-
 	private AttentionCodelet attentionCodeletSystem1;
-
 	private List<EmotionalCodelet> emotionalCodelets;
-
-	private List<ActionFromPlanningCodelet> actionFromPlanningCodelets;
-
-	private List<ActionFromPerceptionCodelet> actionFromPerceptionCodelets;
-
+	private List<ActivityCodelet> activityCodelets;
 	private List<BehaviorCodelet> behaviorCodelets;
-
-	private List<IMotorCodelet> motorCodelets;
-
+	private volatile List<IMotorCodelet> motorCodelets;
 	private Memory actionSequencePlanMemoryContainer;
-
 	private Memory actionSequencePlanRequestMemoryContainer;
+	private ActivityTrackingCodelet activityTrackingCodelet;
+        private static HashMap<String,String> memoryGroups = new HashMap();
+        private PlansSubsystemModule plansSubsystemModule = new PlansSubsystemModule();
+
 	/*
 	 * System 2
 	 */
 
 	private List<br.unicamp.meca.system2.codelets.AttentionCodelet> attentionCodeletsSystem2;
-
 	private EpisodicLearningCodelet episodicLearningCodelet;
-
 	private EpisodicRetrievalCodelet episodicRetrievalCodelet;
-
 	private ExpectationCodelet expectationCodelet;
-
 	private ConsciousnessCodelet consciousnessCodelet;
-
-	private SoarCodelet soarCodelet;
-
-	private GoalCodelet goalCodelet;
-
+	private List<GoalCodelet> goalCodelets;
+	private IPlanningCodelet planningCodelet;
 	private AppraisalCodelet appraisalCodelet;
-
 	private WorkingMemory workingMemory;
 
 	private String id;
@@ -114,6 +102,28 @@ public class MecaMind extends Mind {
 	public MecaMind() {
 		setId(UUID.randomUUID().toString());
 		setWorkingMemory(new WorkingMemory(getId()));
+                createCodeletGroup("Sensory");
+                createCodeletGroup("Motor");
+                createCodeletGroup("Perception");
+                createCodeletGroup("Activity");
+                createCodeletGroup("Motivational");
+                createCodeletGroup("Behavioral");
+                createCodeletGroup("ActivityTracking");
+                createCodeletGroup("Attention");
+                createCodeletGroup("Planning");
+                createCodeletGroup("Goal");
+                createMemoryGroup("Sensors");
+                createMemoryGroup("Actuators");
+                createMemoryGroup("Percepts");
+                createMemoryGroup("Drives");
+                createMemoryGroup("Plans");
+                createMemoryGroup("Goal");
+                createMemoryGroup("Attention");
+                createMemoryGroup("Planning");
+                createMemoryGroup("Working");
+                for (String s : getWorkingMemory().getInternalMemoryNames()) {
+                    registerMemory(getWorkingMemory().getInternalMemory(s),"Working");
+                }
 	}
 
 	/**
@@ -125,6 +135,29 @@ public class MecaMind extends Mind {
 	public MecaMind(String id) {
 		setId(id);
 		setWorkingMemory(new WorkingMemory(getId()));
+                createCodeletGroup("Sensory");
+                createCodeletGroup("Motor");
+                createCodeletGroup("Perception");
+                createCodeletGroup("Activity");
+                createCodeletGroup("Motivational");
+                createCodeletGroup("Behavioral");
+                createCodeletGroup("ActivityTracking");
+                createCodeletGroup("Attention");
+                createCodeletGroup("Planning");
+                createCodeletGroup("Goal");
+                createCodeletGroup("Consciousness");
+                createMemoryGroup("Sensors");
+                createMemoryGroup("Actuators");
+                createMemoryGroup("Percepts");
+                createMemoryGroup("Drives");
+                createMemoryGroup("Plans");
+                createMemoryGroup("Goal");
+                createMemoryGroup("Attention");
+                createMemoryGroup("Planning");
+                createMemoryGroup("Working");
+                for (String s : getWorkingMemory().getInternalMemoryNames()) {
+                    registerMemory(getWorkingMemory().getInternalMemory(s),"Working");
+                }
 	}
 
 	/**
@@ -137,63 +170,48 @@ public class MecaMind extends Mind {
 	 * This method must be called before running the MECA Agent.
 	 */
 	public void mountMecaMind() {
-
 		mountSensoryCodelets();
-
 		mountPerceptualCodelets();
-
 		mountMotorCodelets();
-
 		mountAttentionCodelets();
-
 		mountWorkingMemory();
-
-		mountSoarCodelet();		
-
+		mountPlanningCodelet();		
 		mountMotivationalCodelets();
-
 		mountActionSequencePlanMemory();
-
 		mountBehaviorCodelets();
-
-		mountActionFromPlanningCodelets();
-
-		mountActionFromPerceptionCodelets();
-
+		mountActivityTrackingCodelet();
+		mountActivityCodelets();
+                mountGoalCodelets();
+                mountConsciousnessCodelet();
 		mountModules();
-
+                mountMemoryGroups();
 	}
 
 	private void mountActionSequencePlanMemory() {
-
 		actionSequencePlanMemoryContainer = createMemoryContainer(ACTION_SEQUENCE_PLAN_ID);
-
 		actionSequencePlanRequestMemoryContainer = createMemoryContainer(ACTION_SEQUENCE_PLAN_REQUEST_ID);
-
 	}
+        
+        
+        private void mountMemoryGroups() {
+            Iterator it = memoryGroups.entrySet().iterator();
+                while (it.hasNext()) {
+                    Map.Entry pair = (Map.Entry)it.next();
+                    registerMemory((String)pair.getKey(),(String)pair.getValue() );
+                    it.remove(); // avoids a ConcurrentModificationException
+                }
+        }
 
 	private void mountModules() {
-
-		if (getMotivationalCodelets() != null) {
-			if (getMotivationalCodelets().size() > 0) {
-				List<? extends br.unicamp.cst.motivational.MotivationalCodelet> mtcodelets = getMotivationalCodelets();
-				getMotivationalSubsystemModule()
-				.setMotivationalCodelets((List<br.unicamp.cst.motivational.MotivationalCodelet>) mtcodelets);
-			}
-
+		if (getPlanningCodelet() != null && getPlanningCodelet() instanceof SoarCodelet) {
+			getPlansSubsystemModule().setjSoarCodelet((SoarCodelet) getPlanningCodelet());
 		}
-
-		if (getSoarCodelet() != null) {
-			getPlansSubsystemModule().setjSoarCodelet(getSoarCodelet());
-		}
-
 	}
 
 	private void mountPerceptualCodelets() {
 		if (perceptualCodelets != null) {
 			for (PerceptualCodelet perceptualCodelet : perceptualCodelets) {
 				if (perceptualCodelet != null && perceptualCodelet.getId() != null) {
-
 					insertCodelet(perceptualCodelet);
 					/*
 					 * Inputs
@@ -204,8 +222,7 @@ public class MecaMind extends Mind {
 								ArrayList<String> sensoryCodeletsIds = perceptualCodelet.getSensoryCodeletsIds();
 								if (sensoryCodeletsIds != null) {
 									for (String sensoryCodeletId : sensoryCodeletsIds) {
-										if (sensoryCodeletId != null
-												&& sensoryCodeletId.equalsIgnoreCase(sensoryCodelet.getId())) {
+										if (sensoryCodeletId != null && sensoryCodeletId.equalsIgnoreCase(sensoryCodelet.getId())) {
 											perceptualCodelet.addInputs(sensoryCodelet.getOutputs());
 										}
 									}
@@ -218,7 +235,6 @@ public class MecaMind extends Mind {
 					 */
 					MemoryObject perceptualMemory = createMemoryObject(perceptualCodelet.getId());
 					perceptualCodelet.addOutput(perceptualMemory);
-
 				}
 			}
 		}
@@ -226,17 +242,14 @@ public class MecaMind extends Mind {
 
 	private void mountSensoryCodelets() {
 		if (sensoryCodelets != null) {
-
 			for (ISensoryCodelet sensoryCodelet : sensoryCodelets) {
 				if (sensoryCodelet != null && sensoryCodelet.getId() != null) {
-
 					insertCodelet((Codelet) sensoryCodelet);
 					/*
 					 * Output
 					 */
 					MemoryObject sensoryMemory = createMemoryObject(sensoryCodelet.getId());
 					sensoryCodelet.addOutput(sensoryMemory);
-
 				}
 			}
 		}
@@ -245,7 +258,6 @@ public class MecaMind extends Mind {
 	private void mountMotivationalCodelets() {
 		if (getMotivationalCodelets() != null) {
 			for (MotivationalCodelet motivationalCodelet : getMotivationalCodelets()) {
-
 				/*
 				 * Input Sensors
 				 */
@@ -256,44 +268,74 @@ public class MecaMind extends Mind {
 							for (ISensoryCodelet sensoryCodelet : sensoryCodelets) {
 								if (sensoryCodelet.getId().equals(sensoryId)) {
 									motivationalCodelet.addInputs(sensoryCodelet.getOutputs());
-
 								}
 							}
 						}
 					}
 				}
-
 				/*
 				 * Input Drives
 				 */
-
 				if (motivationalCodelet.getMotivationalCodeletsIds() != null) {
 					HashMap<String, Double> motivationalCodeletsIds = motivationalCodelet.getMotivationalCodeletsIds();
 					for (Map.Entry<String, Double> motivationalCodeletId : motivationalCodeletsIds.entrySet()) {
-
 						for (MotivationalCodelet motivationalCodeletInput : getMotivationalCodelets()) {
 							if (motivationalCodeletInput.getId().equals(motivationalCodeletId.getKey())) {
-
 								HashMap<Memory, Double> driveRelevance = new HashMap<>();
 								driveRelevance.put(motivationalCodeletInput.getOutputDriveMO(),
 										motivationalCodeletId.getValue());
-
 								motivationalCodelet.addInput(this.createMemoryObject(
 										motivationalCodeletInput.getOutputDriveMO().getName(), driveRelevance));
 							}
 						}
 					}
 				}
-
 				/*
 				 * Output Drives
 				 */
-				MemoryObject outputDrive = this.createMemoryObject(motivationalCodelet.getId() + "_DRIVE_MO");
+				MemoryObject outputDrive = this.createMemoryObject(motivationalCodelet.getId() + "Drive");
 				motivationalCodelet.addOutput(outputDrive);
-
 				insertCodelet(motivationalCodelet);
 			}
 		}
+	}
+	
+	private void mountActivityTrackingCodelet() {
+            
+            if (perceptualCodelets != null) {
+                ArrayList<String> perceptualIds = new ArrayList<>();
+                for (PerceptualCodelet perception : perceptualCodelets)
+                    perceptualIds.add(perception.getId());
+                activityTrackingCodelet = new ActivityTrackingCodelet("ActivityTracking", perceptualIds);
+                registerCodelet(activityTrackingCodelet, "ActivityTracking");
+                registerMemory(ACTION_SEQUENCE_PLAN_ID,"Plans");
+                registerMemory(ACTION_SEQUENCE_PLAN_REQUEST_ID,"Plans");
+            }
+
+            if (activityTrackingCodelet != null && activityTrackingCodelet.getId() != null
+				&& activityTrackingCodelet.getPerceptualCodeletsIds() != null) {	
+		/*
+		 * Inputs
+		 */
+		activityTrackingCodelet.addInput(actionSequencePlanMemoryContainer);
+
+		if(perceptualCodelets != null) {
+				for(PerceptualCodelet perceptualCodelet : perceptualCodelets) {
+					if(perceptualCodelet != null && perceptualCodelet.getId() != null) {
+						ArrayList<String> perceptualCodeletsIds = activityTrackingCodelet.getPerceptualCodeletsIds();
+						if(perceptualCodeletsIds != null) {
+							for(String perceptualCodeletId : perceptualCodeletsIds) {
+								if(perceptualCodeletId != null && perceptualCodelet.getId().equalsIgnoreCase(perceptualCodeletId)) {
+									activityTrackingCodelet.addInputs(perceptualCodelet.getOutputs());
+								}
+							}
+						}
+					}
+				}
+			}
+			insertCodelet(activityTrackingCodelet);
+		}
+
 	}
 
 	private void mountBehaviorCodelets() {
@@ -302,25 +344,21 @@ public class MecaMind extends Mind {
 				if (behaviorCodelet != null && behaviorCodelet.getId() != null
 						&& behaviorCodelet.getMotivationalCodeletsIds() != null
 						&& behaviorCodelet.getPerceptualCodeletsIds() != null) {
-
 					/*
 					 * Outputs
 					 */										
 					behaviorCodelet.addOutput(actionSequencePlanMemoryContainer);
 					behaviorCodelet.addOutput(actionSequencePlanRequestMemoryContainer);
-
 					/*
 					 * Inputs
 					 */
 					if (motivationalCodelets != null) {
 						for (MotivationalCodelet motivationalCodelet : motivationalCodelets) {
 							if (motivationalCodelet != null && motivationalCodelet.getId() != null) {
-								ArrayList<String> motivationalCodeletsIds = behaviorCodelet
-										.getMotivationalCodeletsIds();
+								ArrayList<String> motivationalCodeletsIds = behaviorCodelet.getMotivationalCodeletsIds();
 								if (motivationalCodeletsIds != null) {
 									for (String motivationalCodeletId : motivationalCodeletsIds) {
-										if (motivationalCodeletId != null && motivationalCodelet.getId()
-												.equalsIgnoreCase(motivationalCodeletId)) {
+										if (motivationalCodeletId != null && motivationalCodelet.getId().equalsIgnoreCase(motivationalCodeletId)) {
 											behaviorCodelet.addInputs(motivationalCodelet.getOutputs());
 										}
 									}
@@ -328,7 +366,6 @@ public class MecaMind extends Mind {
 							}
 						}
 					}
-
 					if(perceptualCodelets != null) {
 						for(PerceptualCodelet perceptualCodelet : perceptualCodelets) {
 							if(perceptualCodelet != null && perceptualCodelet.getId() != null) {
@@ -343,39 +380,33 @@ public class MecaMind extends Mind {
 							}
 						}
 					}
-
-					if (soarCodelet != null && soarCodelet.getId() != null && behaviorCodelet.getSoarCodeletId() != null) {
-						if (soarCodelet.getId().equalsIgnoreCase(behaviorCodelet.getSoarCodeletId())) {
-							behaviorCodelet.addBroadcasts(soarCodelet.getOutputs());
+					if (planningCodelet != null && planningCodelet.getId() != null && behaviorCodelet.getPlanningCodeletId() != null) {
+						if (planningCodelet.getId().equalsIgnoreCase(behaviorCodelet.getPlanningCodeletId())) {
+							behaviorCodelet.addBroadcasts(planningCodelet.getOutputs());
 						}
-
 					}
-
 					insertCodelet(behaviorCodelet);
-
 				}
 			}
 		}
 	}
-
-	private void mountActionFromPerceptionCodelets() {
-		if (actionFromPerceptionCodelets != null) {
-			for (ActionFromPerceptionCodelet actionCodelet : actionFromPerceptionCodelets) {
-				if (actionCodelet != null && actionCodelet.getId() != null
-						&& actionCodelet.getPerceptualCodeletsIds() != null
-						&& actionCodelet.getMotivationalCodeletsIds() != null
-						&& actionCodelet.getMotorCodeletId() != null) {
-
-					insertCodelet(actionCodelet);
+	
+	private void mountActivityCodelets() {
+		if (activityCodelets != null) {
+			for (ActivityCodelet activityCodelet : activityCodelets) {
+				if (activityCodelet != null && activityCodelet.getId() != null
+						&& activityCodelet.getPerceptualCodeletsIds() != null
+						&& activityCodelet.getMotivationalCodeletsIds() != null
+						&& activityCodelet.getMotorCodeletId() != null) {
+					insertCodelet(activityCodelet);
 					/*
 					 * Outputs
 					 */
 					if (motorCodelets != null) {
 						for (IMotorCodelet motorCodelet : motorCodelets) {
 							if (motorCodelet != null && motorCodelet.getId() != null) {
-								if (motorCodelet.getId()
-										.equalsIgnoreCase(actionCodelet.getMotorCodeletId())) {
-									actionCodelet.addOutputs(motorCodelet.getInputs());
+								if (motorCodelet.getId().equalsIgnoreCase(activityCodelet.getMotorCodeletId())) {
+									activityCodelet.addOutputs(motorCodelet.getInputs());
 								}
 							}
 						}
@@ -383,102 +414,40 @@ public class MecaMind extends Mind {
 					/*
 					 * Inputs
 					 */
-
 					if (motivationalCodelets != null) {
 						for (MotivationalCodelet motivationalCodelet : motivationalCodelets) {
 							if (motivationalCodelet != null && motivationalCodelet.getId() != null) {
-								ArrayList<String> motivationalCodeletsIds = actionCodelet
-										.getMotivationalCodeletsIds();
+								ArrayList<String> motivationalCodeletsIds = activityCodelet.getMotivationalCodeletsIds();
 								if (motivationalCodeletsIds != null) {
 									for (String motivationalCodeletId : motivationalCodeletsIds) {
-										if (motivationalCodeletId != null && motivationalCodelet.getId()
-												.equalsIgnoreCase(motivationalCodeletId)) {
-											actionCodelet.addInputs(motivationalCodelet.getOutputs());
+										if (motivationalCodeletId != null && motivationalCodelet.getId().equalsIgnoreCase(motivationalCodeletId)) {
+											activityCodelet.addInputs(motivationalCodelet.getOutputs());
 										}
 									}
 								}
 							}
 						}
 					}
-
 					if (perceptualCodelets != null) {
 						for (PerceptualCodelet perceptualCodelet : perceptualCodelets) {
 							if (perceptualCodelet != null && perceptualCodelet.getId() != null) {
-								ArrayList<String> perceptualCodeletsIds = actionCodelet
-										.getPerceptualCodeletsIds();
+								ArrayList<String> perceptualCodeletsIds = activityCodelet.getPerceptualCodeletsIds();
 								if (perceptualCodeletsIds != null) {
 									for (String perceptualCodeletId : perceptualCodeletsIds) {
-										if (perceptualCodeletId != null
-												&& perceptualCodelet.getId().equalsIgnoreCase(perceptualCodeletId)) {
-											actionCodelet.addInputs(perceptualCodelet.getOutputs());
+										if (perceptualCodeletId != null && perceptualCodelet.getId().equalsIgnoreCase(perceptualCodeletId)) {
+											activityCodelet.addInputs(perceptualCodelet.getOutputs());
 										}
 									}
 								}
 							}
 						}
 					}
-
-					if (soarCodelet != null && soarCodelet.getId() != null && actionCodelet.getSoarCodeletId() != null) {
-						if (soarCodelet.getId().equalsIgnoreCase(actionCodelet.getSoarCodeletId())) {
-							actionCodelet.addBroadcasts(soarCodelet.getOutputs());
-						}
-
-					}				
-				}
-			}
-		}
-
-	}
-
-	private void mountActionFromPlanningCodelets() {
-		if (actionFromPlanningCodelets != null) {
-			for (ActionFromPlanningCodelet actionCodelet : actionFromPlanningCodelets) {
-				if (actionCodelet != null && actionCodelet.getId() != null
-						&& actionCodelet.getPerceptualCodeletsIds() != null
-						&& actionCodelet.getMotorCodeletId() != null) {
-
-					insertCodelet(actionCodelet);
-					/*
-					 * Outputs
-					 */
-					if (motorCodelets != null) {
-						for (IMotorCodelet motorCodelet : motorCodelets) {
-							if (motorCodelet != null && motorCodelet.getId() != null) {
-								if (motorCodelet.getId()
-										.equalsIgnoreCase(actionCodelet.getMotorCodeletId())) {
-									actionCodelet.addOutputs(motorCodelet.getInputs());
-								}
-							}
+					if (planningCodelet != null && planningCodelet.getId() != null && activityCodelet.getPlanningCodeletId() != null) {
+						if (planningCodelet.getId().equalsIgnoreCase(activityCodelet.getPlanningCodeletId())) {
+							activityCodelet.addBroadcasts(planningCodelet.getOutputs());
 						}
 					}
-					/*
-					 * Inputs
-					 */
-					if (perceptualCodelets != null) {
-						for (PerceptualCodelet perceptualCodelet : perceptualCodelets) {
-							if (perceptualCodelet != null && perceptualCodelet.getId() != null) {
-								ArrayList<String> perceptualCodeletsIds = actionCodelet
-										.getPerceptualCodeletsIds();
-								if (perceptualCodeletsIds != null) {
-									for (String perceptualCodeletId : perceptualCodeletsIds) {
-										if (perceptualCodeletId != null
-												&& perceptualCodelet.getId().equalsIgnoreCase(perceptualCodeletId)) {
-											actionCodelet.addInputs(perceptualCodelet.getOutputs());
-										}
-									}
-								}
-							}
-						}
-					}
-
-					if (soarCodelet != null && soarCodelet.getId() != null && actionCodelet.getSoarCodeletId() != null) {
-						if (soarCodelet.getId().equalsIgnoreCase(actionCodelet.getSoarCodeletId())) {
-							actionCodelet.addBroadcasts(soarCodelet.getOutputs());
-						}
-
-					}
-
-					actionCodelet.addInput(actionSequencePlanMemoryContainer);					
+					activityCodelet.addInput(actionSequencePlanMemoryContainer);
 				}
 			}
 		}
@@ -501,14 +470,12 @@ public class MecaMind extends Mind {
 
 	private void mountAttentionCodelets() {
 		if (attentionCodeletSystem1 != null) {
-
 			/*
 			 * Inputs
 			 */
 			if (perceptualCodelets != null) {
 				for (String inputPerceptualId : attentionCodeletSystem1.getPerceptualCodeletsIds()) {
 					for (PerceptualCodelet perceptualCodelet : perceptualCodelets) {
-
 						if (inputPerceptualId.equals(perceptualCodelet.getId())) {
 							attentionCodeletSystem1.addInputs(perceptualCodelet.getOutputs());
 						}
@@ -518,31 +485,78 @@ public class MecaMind extends Mind {
 			/*
 			 * Outputs
 			 */
-			Memory attentionMemoryOutput = createMemoryObject(attentionCodeletSystem1.getId());
+			//Memory attentionMemoryOutput = createMemoryObject(attentionCodeletSystem1.getId());
+                        MemoryContainer currentperception = (MemoryContainer) workingMemory.getInternalMemory("CurrentPerceptionMemory");
+                        currentperception.setI(null,0d,attentionCodeletSystem1.getId());
+                        Memory attentionMemoryOutput = currentperception.getInternalMemory(attentionCodeletSystem1.getId());
 			attentionCodeletSystem1.addOutput(attentionMemoryOutput);
 			attentionCodeletSystem1.setOutputFilteredPerceptsMO(attentionMemoryOutput);
 			insertCodelet(attentionCodeletSystem1);
 		}
 	}
 
-	private void mountSoarCodelet() {
-		if (soarCodelet != null) {
-			soarCodelet.addInput(createMemoryObject(WorkingMemory.WORKING_MEMORY_INPUT, getWorkingMemory()));
-			soarCodelet.addOutput(createMemoryObject(soarCodelet.getId()));
-			insertCodelet(soarCodelet);
+	private void mountPlanningCodelet() {
+		if (planningCodelet != null) {
+			planningCodelet.addInput(createMemoryObject(WorkingMemory.WORKING_MEMORY_INPUT, getWorkingMemory()));
+			//planningCodelet.addOutput(createMemoryObject(planningCodelet.getId()));
+                        planningCodelet.addOutput(getWorkingMemory().getInternalMemory("PlansMemory"));
+			insertCodelet((Codelet) planningCodelet);
 		}
-
 	}
 
 	private void mountWorkingMemory() {
 		if (getWorkingMemory() != null) {
-
 			if (attentionCodeletSystem1 != null) {
-				getWorkingMemory().setCurrentPerceptionMemory(attentionCodeletSystem1.getOutputFilteredPerceptsMO());
+				//getWorkingMemory().setCurrentPerceptionMemory(attentionCodeletSystem1.getOutputFilteredPerceptsMO());
+                                getWorkingMemory().setInternalMemory("CurrentPerceptionMemory",attentionCodeletSystem1.getOutputFilteredPerceptsMO());
 			}
-
 		}
 	}
+        
+        private void mountGoalCodelets() {
+		if (getGoalCodelets() != null) {
+			if (goalCodelets != null) {
+                            // Create the Goal Memory Container
+                            //MemoryContainer goalMemoryContainer = createMemoryContainer("OUTPUT_GOAL_MEMORY");
+                            //MemoryContainer goalMemoryContainer = createMemoryContainer("Goals");
+                            //registerMemory(goalMemoryContainer,"Goal");
+                            MemoryContainer goalMemoryContainer = (MemoryContainer) workingMemory.getInternalMemory("GoalsMemory");
+                            //MemoryObject wmem = createMemoryObject("INPUT_HYPOTHETICAL_SITUATIONS_MEMORY");
+                            //registerMemory(wmem,"Goal");
+                            //wmem.setI(workingMemory.getCurrentPerceptionMemory().getI());
+                            for (GoalCodelet gc : goalCodelets) {
+                                // Insert the Goal Codelet in the Coderack
+                                insertCodelet(gc);
+                                // Mount internal variables
+                                gc.setActionSequencePlanRequestMemoryContainer(actionSequencePlanRequestMemoryContainer);
+                                gc.setWm(workingMemory);
+                                // Mount input
+                                //gc.setInputHypotheticalSituationsMO(workingMemory.getCurrentPerceptionMemory());
+                                gc.setInputHypotheticalSituationsMO(workingMemory.getInternalMemory("CurrentPerceptionMemory"));
+                                
+                                //registerMemory(workingMemory.getCurrentPerceptionMemory(),"Goal");
+                                registerMemory(workingMemory.getInternalMemory("CurrentPerceptionMemory"),"Goal");
+                                gc.addInput(actionSequencePlanRequestMemoryContainer);
+                                //gc.addInput(workingMemory.getCurrentPerceptionMemory());
+                                gc.addInput(workingMemory.getInternalMemory("CurrentPerceptionMemory"));
+                                //gc.addInput(wmem);
+                                // Mount output
+                                
+                                gc.setGoalMO(goalMemoryContainer);
+                                goalMemoryContainer.setI(null,0.0,gc.getId());
+                                gc.addOutput(goalMemoryContainer);
+                                //gc.addOutput(wmem);
+                            }
+			}
+		}
+	}
+        
+        private void mountConsciousnessCodelet() {
+            if (consciousnessCodelet != null) {
+                registerCodelet(consciousnessCodelet,"Consciousness");
+                insertCodelet(consciousnessCodelet);
+            }
+        }
 
 	/**
 	 * Sets the Sensory Codelets.
@@ -675,21 +689,24 @@ public class MecaMind extends Mind {
 	/**
 	 * Sets the Soar Codelet.
 	 * 
+	 * @deprecated instead, add the SoarCodelet using the setPlannningCodelet method.
+         *               The SoarCodelet implements the IPlanningCodelet interface 
 	 * @param soarCodelet
 	 *            the soarCodelet to set
 	 */
+	@Deprecated
 	public void setSoarCodelet(SoarCodelet soarCodelet) {
-		this.soarCodelet = soarCodelet;
+		this.planningCodelet = soarCodelet;
 	}
 
 	/**
 	 * Sets the Goal Codelet.
 	 * 
-	 * @param goalCodelet
-	 *            the goalCodelet to set
+	 * @param goalCodelets
+	 *            the set of goalCodelets to be mounted
 	 */
-	public void setGoalCodelet(GoalCodelet goalCodelet) {
-		this.goalCodelet = goalCodelet;
+	public void setGoalCodelets(List<GoalCodelet> goalCodelets) {
+		this.goalCodelets = goalCodelets;
 	}
 
 	/**
@@ -703,26 +720,12 @@ public class MecaMind extends Mind {
 	}
 
 	/**
-	 * @param actionFromPlanningCodelets the actionFromPlanningCodelets to set
-	 */
-	public void setActionFromPlanningCodelets(List<ActionFromPlanningCodelet> actionFromPlanningCodelets) {
-		this.actionFromPlanningCodelets = actionFromPlanningCodelets;
-	}
-
-	/**
-	 * @param actionFromPerceptionCodelets the actionFromPerceptionCodelets to set
-	 */
-	public void setActionFromPerceptionCodelets(List<ActionFromPerceptionCodelet> actionFromPerceptionCodelets) {
-		this.actionFromPerceptionCodelets = actionFromPerceptionCodelets;
-	}
-
-	/**
 	 * @param behaviorCodelets the behaviorCodelets to set
 	 */
 	public void setBehaviorCodelets(List<BehaviorCodelet> behaviorCodelets) {
 		this.behaviorCodelets = behaviorCodelets;
 	}
-	
+
 	/**
 	 * @param sensoryCodelets the sensoryCodelets to set
 	 */
@@ -788,8 +791,8 @@ public class MecaMind extends Mind {
 	 * 
 	 * @return the Goal Codelet.
 	 */
-	public GoalCodelet getGoalCodelet() {
-		return goalCodelet;
+	public List<GoalCodelet> getGoalCodelets() {
+		return goalCodelets;
 	}
 
 	/**
@@ -902,12 +905,12 @@ public class MecaMind extends Mind {
 	}
 
 	/**
-	 * Gets the Soar Codelet.
+	 * Gets the Planning Codelet.
 	 * 
-	 * @return the soarCodelet.
+	 * @return the planningCodelet.
 	 */
-	public SoarCodelet getSoarCodelet() {
-		return soarCodelet;
+	public IPlanningCodelet getPlanningCodelet() {
+		return planningCodelet;
 	}
 
 	/**
@@ -918,16 +921,45 @@ public class MecaMind extends Mind {
 	}
 
 	/**
-	 * @return the actionFromPlanningCodelets
+	 * @return the activityTrackingCodelet
 	 */
-	public List<ActionFromPlanningCodelet> getActionFromPlanningCodelets() {
-		return actionFromPlanningCodelets;
+	public ActivityTrackingCodelet getActivityTrackingCodelet() {
+		return activityTrackingCodelet;
 	}
 
 	/**
-	 * @return the actionFromPerceptionCodelets
+	 * @param activityTrackingCodelet the activityTrackingCodelet to set
 	 */
-	public List<ActionFromPerceptionCodelet> getActionFromPerceptionCodelets() {
-		return actionFromPerceptionCodelets;
+	public void setActivityTrackingCodelet(ActivityTrackingCodelet activityTrackingCodelet) {
+		this.activityTrackingCodelet = activityTrackingCodelet;
 	}
+
+	/**
+	 * @return the activityCodelets
+	 */
+	public List<ActivityCodelet> getActivityCodelets() {
+		return activityCodelets;
+	}
+        
+        public void pregisterMemory(String memoryName, String memoryGroup) {
+            memoryGroups.put(memoryName, memoryGroup);
+        }
+
+	/**
+	 * @param activityCodelets the activityCodelets to set
+	 */
+	public void setActivityCodelets(List<ActivityCodelet> activityCodelets) {
+		this.activityCodelets = activityCodelets;
+	}
+
+	/**
+	 * @param planningCodelet the planningCodelet to set
+	 */
+	public void setPlanningCodelet(IPlanningCodelet planningCodelet) {
+		this.planningCodelet = planningCodelet;
+	}
+        
+        public PlansSubsystemModule getPlansSubsystemModule() {
+            return plansSubsystemModule;
+        }
 }
